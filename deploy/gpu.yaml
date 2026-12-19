@@ -31,6 +31,10 @@ spec:
           python3.12 -c 'import torch; print(torch.cuda.get_device_name(), torch.cuda.mem_get_info())'
           exec python3.12 -m uvicorn backend.main:app --host 0.0.0.0 --port 8741 --ws-max-size 131072 --ws-max-queue 12 --limit-concurrency 32
         env:
+        - name: LLM_API_KEY
+          valueFrom:
+            secretKeyRef: {name: audio2audio-translate-next-llm, key: api-key}
+        - {name: LLM_MODEL, value: ai-flash}
         - {name: PATH, value: '/bundle/python/bin:/usr/local/bin:/usr/bin:/bin'}
         - {name: HOME, value: /tmp}
         - {name: HF_HUB_CACHE, value: /bundle/hub}

@@ -9,6 +9,8 @@ fastapi==0.142.3
 uvicorn==0.54.0
 websockets==17.2
 pydantic==2.13.5
+webrtcvad==2.0.10
+httpx==0.28.1
 
 # ── Audio I/O ───────────────────────────────────────
 numpy==2.5.3

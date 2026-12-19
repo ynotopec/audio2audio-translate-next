@@ -8,7 +8,7 @@ Low-latency audio-to-audio translation pipeline.
 ## Stack
 
 - **ASR**: `nvidia/nemotron-3.5-asr-streaming-0.6b` — multilingual streaming speech recognition (40 languages, cache-aware FastConformer-RNNT, 80ms–1120ms latency)
-- **Translation**: MarianMT (`Helsinki-NLP/opus-mt-*`) — direct language pairs with English intermediary fallback
+- **Translation**: `ai-flash` via api-llm-custom when `LLM_API_KEY` is set; offline fallback MarianMT (`Helsinki-NLP/opus-mt-*`) — direct language pairs with English intermediary fallback
 - **TTS**: `k2-fsa/OmniVoice` — zero-shot, 600+ languages, 24 kHz output, RTF ~0.05.
   - Language goes in `generate(language=...)` (600+ names/codes), NOT in `instruct`.
   - `instruct` accepts a strict English keyword vocabulary only (accent/age/gender/pitch/whisper — e.g. `"male, moderate pitch"`); anything else raises ValueError. `instruct=None` = auto voice.
@@ -21,7 +21,8 @@ Low-latency audio-to-audio translation pipeline.
 translate(language1, language2)
 ```
 
-Streaming WebSocket endpoint: real-time audio-in → audio-out.
+`/v1/realtime`: 100 ms PCM16 frames from the browser, server VAD, ASR at end of turn, prompted translation, then 24 kHz audio.
+Legacy streaming WebSocket endpoint: real-time audio-in → audio-out.
 Batch REST endpoint: upload audio file → receive translated audio.
 
 ## Streaming ASR (backend/streaming_asr.py)
@@ -29,7 +30,7 @@ Batch REST endpoint: upload audio file → receive translated audio.
 - Cache-aware encoder: one encoder cache per utterance, fed contiguous feature chunks via `conformer_stream_step` (chunk/pre-encode/shift from `encoder.streaming_cfg`).
 - Partial hypotheses pushed live; an utterance closes only after ≥0.6 s of silence (or 10 s max), then is translated and voiced.
 - Do not transcribe isolated segments with `model.transcribe()` for the live path: it discards encoder context and degrades the output.
-- Translation pairs must exist on HuggingFace. Verified: `opus-mt-ROMANCE-en` (pt→en), `opus-mt-tc-big-en-pt`, `opus-mt-en-fr`, `opus-mt-en-jap`, `opus-mt-tc-big-en-ko`, `opus-mt-tc-big-en-tr`. Absent pairs fall back to the English pivot.
+- Offline translation pairs must exist on HuggingFace. Verified: `opus-mt-ROMANCE-en` (pt→en), `opus-mt-tc-big-en-pt`, `opus-mt-en-fr`, `opus-mt-en-jap`, `opus-mt-tc-big-en-ko`, `opus-mt-tc-big-en-tr`. Absent pairs fall back to the English pivot.
 
 ## Languages
 

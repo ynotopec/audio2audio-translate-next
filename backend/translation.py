@@ -7,6 +7,8 @@ import torch
 from transformers import MarianMTModel, MarianTokenizer
 from threading import Lock
 
+from .llm import llm_enabled
+
 logger = logging.getLogger(__name__)
 
 SUPPORTED_LANGS = {
@@ -127,7 +129,7 @@ def _load_translation_pair(src_lang: str, tgt_lang: str):
     return ("pivot", src, tgt)
 
 
-def translate_text(text: str, src_lang: str, tgt_lang: str) -> str:
+def translate_text(text: str, src_lang: str, tgt_lang: str, instructions: str | None = None) -> str:
     if not text:
         return text
 
@@ -136,6 +138,13 @@ def translate_text(text: str, src_lang: str, tgt_lang: str) -> str:
 
     if src == tgt:
         return text
+
+    if llm_enabled():
+        try:
+            from .llm import translate_llm
+            return translate_llm(text, src, tgt, instructions)
+        except Exception as exc:
+            logger.warning("LLM translation failed (%s); falling back to MarianMT", exc)
 
     pair = _load_translation_pair(src_lang, tgt_lang)
     if pair is None:
@@ -176,7 +185,7 @@ def translate_text(text: str, src_lang: str, tgt_lang: str) -> str:
 def is_supported_pair(src_lang: str, tgt_lang: str) -> bool:
     src = lang_code(src_lang) if isinstance(src_lang, str) and "-" in src_lang else src_lang
     tgt = lang_code(tgt_lang) if isinstance(tgt_lang, str) and "-" in tgt_lang else tgt_lang
-    if src == tgt:
+    if llm_enabled() or src == tgt:
         return True
     if (src, tgt) in _DIRECT_PAIRS:
         return True

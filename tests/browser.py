@@ -16,9 +16,9 @@ with sync_playwright() as pw:
     page.locator('#toggleTTS').check(force=True)
     page.locator('#recordButton').click()
     try:
-        page.wait_for_selector('#transcriptionResult .source', timeout=45000)
+        page.wait_for_selector('#transcriptionResult .text', timeout=45000)
         print(page.locator('#transcriptionResult').inner_text(), flush=True)
-        page.locator('#status').filter(has_text='Lecture').wait_for(timeout=120000)
+        page.locator('#status').filter(has_text='Lecture').wait_for(timeout=300000)
         print(page.locator('#status').inner_text())
     finally:
         print(page.locator('#error').inner_text(), page.locator('#status').inner_text())

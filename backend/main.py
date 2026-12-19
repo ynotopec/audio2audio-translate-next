@@ -58,6 +58,7 @@ if _TTS_BACKEND != "omnivoice":
 
 from . import tts_engine as _tts_engine  # OmniVoice (zero-shot, 600+ languages)
 from .streaming_asr import UtteranceStreamer
+from .llm import llm_enabled
 from .translation import SUPPORTED_LANGS, init_translation, translate_text
 
 # One decode at a time on the shared ASR model (single GPU): concurrent
@@ -194,6 +195,7 @@ async def health():
         "status": "ok",
         "tts_backend": _TTS_BACKEND,
         "asr_model": ASR_MODEL_ID if nemo_model else ASR_MODEL_ID + " (not loaded)",
+        "translation": "llm" if llm_enabled() else "marian",
         "tts_model": _tts_engine.model.__class__.__name__ if _tts_engine.model else "not loaded",
         "device": device,
         "supported_languages": list(SUPPORTED_LANGS.keys()),

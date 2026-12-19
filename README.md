@@ -2,14 +2,14 @@
 
 Traduction vocale auto-hébergée : microphone ou fichier audio → transcription → traduction → voix de synthèse.
 
-Le service associe **Nemotron 3.5 ASR**, **MarianMT** et **OmniVoice**, avec une interface web et des API REST et WebSocket. Les modèles s’exécutent sur le serveur ; aucun service cloud d’inférence n’est appelé par le pipeline.
+Le service associe **Nemotron 3.5 ASR**, **ai-flash** et **OmniVoice**, avec une interface web et des API REST et WebSocket. ASR et synthèse restent sur le serveur. Avec `LLM_API_KEY`, le texte transcrit est transmis à `api-llm-custom` ; MarianMT reste le secours local.
 
 ## Fonctionnement
 
 | Étape | Implémentation |
 | --- | --- |
 | Reconnaissance vocale | `nvidia/nemotron-3.5-asr-streaming-0.6b`, via NeMo |
-| Traduction | Modèles `Helsinki-NLP/opus-mt-*` via MarianMT ; paire directe ou passage par l’anglais |
+| Traduction | `ai-flash` via `/chat/completions`, secours `Helsinki-NLP/opus-mt-*` via MarianMT ; paire directe ou passage par l’anglais |
 | Synthèse vocale | `k2-fsa/OmniVoice`, sortie PCM16 mono (WAV en REST) à 24 kHz |
 | Serveur | FastAPI / Uvicorn, port `8741` |
 | Interface | HTML / JavaScript, MediaRecorder et Web Audio |
@@ -97,10 +97,10 @@ Cocher **Lecture vocale** pour écouter automatiquement les traductions pendant 
 
 ## WebSocket `/v1/realtime`
 
-Sous-ensemble du [protocole api-realtime-ai](https://github.com/ynotopec/api-realtime-ai/tree/32afc4c), implémenté dans ce serveur avec les modèles locaux, sans appel au service distant. Pas de VAD serveur, de transcription partielle ni de `response.cancel` sur cette route. Fermer la connexion arrête la réception, pas une inférence déjà lancée.
+Sous-ensemble du [protocole api-realtime-ai](https://github.com/ynotopec/api-realtime-ai/tree/32afc4c), implémenté sur ce serveur. Le micro envoie des blocs de 100 ms avec `turn_detection: {"type":"server_vad","silence_duration_ms":600,"prefix_padding_ms":300}`. WebRTC VAD signale `input_audio_buffer.speech_started` puis `input_audio_buffer.speech_stopped` et déclenche automatiquement le commit. Pour moins de 750 ms de voix, le seuil de silence est porté à au moins 1 050 ms pour éviter de couper un mot introductif. Nemotron décode à la fin du tour. Le serveur fixe la direction dans le prompt système ; `session.instructions` ajoute des préférences de traduction (1 000 caractères maximum). Pas de transcription partielle ni de `response.cancel` sur cette route. Fermer la connexion arrête la réception, pas une inférence déjà lancée.
 
 1. Attendre `session.created`. Envoyer `{"type":"session.update","session":{"source_language":"fr","target_language":"en","turn_detection":{"type":"none"},"modalities":["text","audio"]}}`. Les deux langues et `auto_response` sont des extensions. Attendre `session.updated`.
-2. Envoyer `input_audio_buffer.append` (`audio` = PCM16 little endian mono 24 kHz en base64, 200 ms par message), puis `input_audio_buffer.commit` (100 ms à 16 s). `input_audio_buffer.clear` vide le tampon.
+2. Envoyer `input_audio_buffer.append` (`audio` = PCM16 little endian mono 24 kHz en base64, 100 ms par message conseillé), puis, en mode `none`, `input_audio_buffer.commit` (100 ms à 25 s). `input_audio_buffer.clear` vide le tampon.
 3. Lire `conversation.item.input_audio_transcription.completed` (`transcript`, `language`). Si la langue détectée diffère de la première, traduire vers la première. Par défaut, le commit lance la réponse ; avec `auto_response: false`, envoyer `response.create` explicitement.
 4. Lire `response.output_text.done` puis `response.audio.delta` (PCM16 base64), `response.audio.done` et `response.done`. Les deltas audio sont émis **après** synthèse. Pour du texte seul, demander `["text"]`.
 5. Le front sépare reconnaissance, traduction et lecture pour recomposer les phrases. Les deux dernières utilisent `conversation.item.create` (message utilisateur `input_text`) puis `response.create`. Pour lire sans traduire, indiquer deux langues identiques.
@@ -111,6 +111,8 @@ Le moteur et le front tournent ensemble derrière la passerelle. Prérequis : un
 
 ```bash
 bash deploy/seed.sh  # première installation uniquement
+# Une seule fois : fichier privé contenant la clé api-llm-custom sans saut de ligne
+kubectl -n "$NAMESPACE" create secret generic audio2audio-translate-next-llm --from-file=api-key="$KEY_FILE"
 bash deploy/gpu.sh   # également pour mettre à jour le code suivi par Git
 kubectl -n "$NAMESPACE" logs deploy/audio2audio-translate-next-gpu | grep 'Verified CUDA models'
 unset BIND_IP
@@ -209,7 +211,7 @@ TTS_VOICE="male, moderate pitch" TTS_VOICE_SEED=42 MAX_UPLOAD_MB=25 ./run.sh
 
 ## Langues et limites actuelles
 
-- Le front propose français, anglais, allemand et espagnol. Avec `PRELOADED_ONLY=1`, les traductions entre deux langues autres que l’anglais passent par les modèles anglais préchargés. Les autres locales déclarées par `/health` ne garantissent pas la disponibilité des poids hors ligne.
+- Le front propose français, anglais, allemand et espagnol. En secours MarianMT avec `PRELOADED_ONLY=1`, les traductions entre deux langues autres que l’anglais passent par les modèles anglais préchargés. Les autres locales déclarées par `/health` ne garantissent pas la disponibilité des poids hors ligne.
 - `/ws/translate` et les routes REST historiques restent disponibles directement sur le moteur, hors passerelle.
 - Les textes sont tronqués à 512 tokens à l’entrée de chaque modèle MarianMT. Les longs fichiers ne sont pas découpés en énoncés par l’API REST.
 - Le service ne fournit pas d’authentification et autorise toutes les origines CORS. Pour une exposition réseau, placer le service derrière un reverse proxy avec TLS et contrôle d’accès.

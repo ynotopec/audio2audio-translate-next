@@ -93,7 +93,7 @@ Pour choisir un autre port, lancer Uvicorn depuis la racine avec le même enviro
 
 Pour accéder au microphone depuis une autre machine, servir l’interface en **HTTPS** et transmettre les connexions WebSocket via **WSS**. L’accès local via `localhost` peut utiliser HTTP.
 
-Cocher **Lecture vocale** pour écouter automatiquement les traductions pendant la capture. L’option de pause du micro réduit les échos. La diarisation n’est pas disponible.
+Cocher **Lecture vocale** pour écouter automatiquement les traductions pendant la capture. Par défaut, le mode anti-écho coupe le micro pendant la lecture puis pendant 350 ms plus la latence de sortie signalée. Avec un casque, décochez cette option avant de démarrer pour parler pendant la lecture. La diarisation n’est pas disponible.
 
 ## WebSocket `/v1/realtime`
 

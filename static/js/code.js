@@ -82,7 +82,7 @@
   const read = key => { try { return localStorage.getItem(key); } catch { return null; } };
   const save = (key, value) => { try { localStorage.setItem(key, value); } catch {} };
   const pauseDuringSpeech = $('pauseDuringSpeech');
-  pauseDuringSpeech.checked = read('pauseDuringSpeech') === 'true';
+  pauseDuringSpeech.checked = read('pauseDuringSpeech') !== 'false';
   pauseDuringSpeech.onchange = () => save('pauseDuringSpeech', pauseDuringSpeech.checked);
   const savedLanguage = (key, fallback) => names.has(read(key)) ? read(key) : fallback;
   let primary = savedLanguage('primaryLang', 'fr');
@@ -94,7 +94,7 @@
   const State = {
     recording: false, starting: false, closing: false, duplex: true,
     stream: null, audioContext: null, processor: null, socket: null,
-    muted: false, playbackTexts: new Set(),
+    muted: false, resumeTimer: null, resetPCM: null,
   };
 
   function warn(message) {
@@ -111,7 +111,7 @@
     $('clear').disabled = recording || starting || closing;
     $('saveLogButton').disabled = !history.length || closing;
     for (const id of ['primary', 'target', 'swap']) $(id).disabled = recording || starting;
-    $('status').classList.toggle('live', recording && (!playing || State.duplex));
+    $('status').classList.toggle('live', recording && !State.muted);
     $('status').textContent = starting ? 'Autorisez le micro…'
       : playing && recording && State.duplex ? 'Lecture · micro actif'
       : playing ? (recording ? 'Lecture · micro en pause' : 'Lecture en cours')
@@ -201,20 +201,6 @@
   const speech = [];
   let current = null;
   let playing = false;
-  // Scope the comparison to audio heard during this clip, even if ASR is slow.
-  function possibleEcho(text, playbackTexts) {
-    if (!playbackTexts.size) return false;
-    const normalize = value => value.normalize('NFKC').toLowerCase()
-      .replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
-    const heard = normalize(text);
-    if (!heard) return false;
-    for (const value of playbackTexts) {
-      const spoken = normalize(value);
-      if (spoken === heard || (heard.length >= 12 && spoken.includes(heard))) return true;
-    }
-    return false;
-  }
-
   function cancelSpeech() {
     speech.length = 0;
     if (current) {
@@ -241,7 +227,7 @@
     task.row.classList.remove('playing');
     task.row.querySelector('.replay').textContent = 'Écouter';
     playing = false;
-    Recorder.resume();
+    if (task.pausedMic) Recorder.resume();
     status();
     nextSpeech();
   }
@@ -292,9 +278,9 @@
         }
       }
       const play = async () => {
-        task.ready = null;
         playing = true;
-        if (!task.gain) Recorder.pause();
+        task.pausedMic = State.recording && !State.duplex;
+        if (task.pausedMic) Recorder.pause();
         task.row.classList.add('playing');
         task.row.querySelector('.replay').textContent = 'Arrêter';
         status();
@@ -307,8 +293,7 @@
           } else await task.audio.play();
         } catch { failed(); }
       };
-      if (task.automatic && State.recording && !State.duplex) task.ready = play;
-      else await play();
+      await play();
     } catch { failed(); }
   }
   tts.checked = read('ttsEnabled') === 'true';
@@ -348,8 +333,9 @@
         node.connect(silent).connect(context.destination);
         let queue = [];
         let queued = 0;
+        State.resetPCM = () => { queue.length = 0; queued = 0; };
         node.port.onmessage = ({ data }) => {
-          if (!State.recording || State.muted) return;
+          if (node !== State.processor || !State.recording || State.muted) return;
           queue.push(new Uint8Array(data.buffer));
           queued += data.byteLength;
           while (queued >= ChunkBytes) {
@@ -402,6 +388,8 @@
       });
     },
     release() {
+      clearTimeout(State.resumeTimer);
+      State.resetPCM = null;
       State.socket?.close();
       State.socket = State.processor = null;
       State.stream?.getTracks().forEach(track => { track.onended = null; track.stop(); });
@@ -423,8 +411,24 @@
       } else Recorder.release();
       status();
     },
-    pause() { State.muted = true; },
-    resume() { if (State.recording) State.muted = false; },
+    pause() {
+      clearTimeout(State.resumeTimer);
+      State.muted = true;
+      State.resetPCM?.();
+      State.stream?.getAudioTracks().forEach(track => { track.enabled = false; });
+    },
+    resume() {
+      clearTimeout(State.resumeTimer);
+      if (!State.recording) return;
+      // Cover speaker/output latency and room reflections, including on cancellation.
+      const tail = 350 + 1000 * (State.audioContext?.outputLatency || 0);
+      State.resumeTimer = setTimeout(() => {
+        if (!State.recording) return;
+        State.stream?.getAudioTracks().forEach(track => { track.enabled = true; });
+        State.muted = false;
+        status();
+      }, tail);
+    },
   };
 
   function sendChunk(bytes) {
@@ -474,7 +478,7 @@
         break;
       case 'response.done':
         if (tts.checked && audioParts.length) {
-          speech.push({ blob: wavBlob(audioParts), lang: activeLine?.lang || target, row: activeLine?.row, automatic: true });
+          speech.push({ blob: wavBlob(audioParts), lang: activeLine?.lang || target, row: activeLine?.row });
           nextSpeech();
         }
         audioParts = [];

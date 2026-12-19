@@ -2,6 +2,8 @@
 
 Default: explicit commit (turn_detection none). With --vad: stream 100 ms
 chunks with server_vad and assert speech_started/stopped were emitted.
+With --cancel: cancel the first response, then run a follow-up turn to
+prove the connection recovers.
 """
 import base64
 import json
@@ -12,6 +14,7 @@ from websockets.sync.client import connect
 
 url, recording = sys.argv[1:3]
 vad = '--vad' in sys.argv
+cancel = '--cancel' in sys.argv
 pcm = subprocess.check_output(['ffmpeg', '-v', 'error', '-i', recording, '-t', '4',
                                '-ac', '1', '-ar', '24000', '-f', 's16le', '-'])
 with connect(url, proxy=None, ping_interval=None) as ws:
@@ -63,8 +66,31 @@ with connect(url, proxy=None, ping_interval=None) as ws:
             print(event['language'], translation, round(time.monotonic()-start, 2), flush=True)
         if kind == 'response.audio.delta':
             audio.extend(base64.b64decode(event['delta'], validate=True))
-        if kind == 'response.done':
+        if kind == 'response.created' and cancel:
+            send('response.cancel')
+        if kind == 'response.cancelled':
+            print('cancelled', event['response_id'], flush=True)
+            assert event['response_id'] == created_id, event
             break
+        if kind == 'response.done':
+            assert not cancel, 'response.done raced the cancellation'
+            break
+        if kind == 'response.created':
+            created_id = event['response']['id']
+    if cancel:
+        # Follow-up turn proves the socket and pipeline recover after cancel.
+        send('conversation.item.create', item={'type': 'message', 'role': 'user',
+              'content': [{'type': 'input_text', 'text': 'Bonjour, comment allez-vous ?'}]})
+        send('response.create')
+        while True:
+            event = receive()
+            if event['type'] == 'response.output_text.done':
+                print(event['language'], event['text'], flush=True)
+                assert event['text'] and 'Bonjour' not in event['text']
+            if event['type'] == 'response.done':
+                break
+        print('recovered after cancel')
+        sys.exit(0)
     assert transcript and translation and transcript != translation
     if vad:
         assert speech_started and speech_stopped, 'server VAD events missing'

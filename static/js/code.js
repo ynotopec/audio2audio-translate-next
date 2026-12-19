@@ -462,6 +462,8 @@
       case 'session.updated':
         break;
       case 'input_audio_buffer.speech_started':
+        // Barging: speech over playback stops the audio and frees the mic.
+        if (playing) cancelSpeech();
         $('status').textContent = 'Parole détectée…';
         break;
       case 'conversation.item.input_audio_transcription.completed':
@@ -475,6 +477,10 @@
         break;
       case 'response.audio.delta':
         audioParts.push(Uint8Array.from(atob(e.delta), c => c.charCodeAt(0)));
+        break;
+      case 'response.cancelled':
+        audioParts = [];
+        status();
         break;
       case 'response.done':
         if (tts.checked && audioParts.length) {

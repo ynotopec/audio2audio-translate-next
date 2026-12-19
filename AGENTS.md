@@ -48,6 +48,7 @@ TTS (OmniVoice): 600+ languages, zero-shot; locale ids mapped to language names 
 - Imports are package-relative; the app must be launched as `backend.main` (run.sh / server.py). No `sys.path` manipulation.
 - One `ASR_DECODE_LOCK` serializes `conformer_stream_step` calls, and the TTS engine holds a model lock — concurrent sockets no longer thrash the device.
 - Final utterances go through a per-connection FIFO queue, so translated audio is emitted in the order it was spoken.
+- Responses run as cancellable tasks: `response.cancel` or a new `speech_started` (server VAD) cancels the in-flight response and emits `response.cancelled`. The already-running LLM/TTS threads finish in the background and their output is discarded; they may hold the TTS model lock briefly. Socket sends are serialized by a per-connection lock because the response task and the receive loop share the WebSocket.
 - Uploads are capped (`MAX_UPLOAD_MB`, default 50).
 
 ## Service

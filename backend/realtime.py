@@ -87,8 +87,8 @@ class ServerVAD:
         return events
 
 
-async def respond(send, session, text, source, target):
-    rid, iid = 'resp_' + uuid4().hex, 'item_' + uuid4().hex
+async def respond(send, session, rid, text, source, target):
+    iid = 'item_' + uuid4().hex
     refs = dict(response_id=rid, item_id=iid, output_index=0, content_index=0)
     await send('response.created', response={'id': rid})
     item = {'id': iid, 'type': 'message', 'role': 'assistant'}
@@ -122,10 +122,54 @@ async def serve(ws: WebSocket, model, lock, parse):
                          instructions=None)
     raw = bytearray()
     pending = None
+    current = None  # in-flight respond() task, cancellable on barging
     vad = ServerVAD(silence_ms=600, prefix_ms=300)
+    out = asyncio.Lock()
 
     async def send(kind, **fields):
-        await ws.send_json(dict(type=kind, **fields))
+        # The response task and the receive loop share the socket.
+        async with out:
+            await ws.send_json(dict(type=kind, **fields))
+
+    async def safe(kind, **fields):
+        # Background notifications must not crash after a disconnect.
+        try:
+            await send(kind, **fields)
+        except (OSError, WebSocketDisconnect):
+            pass
+
+    def cancel_response():
+        """Abort the running response, if any (OpenAI barging semantics)."""
+        nonlocal current
+        task, current = current, None
+        if task and not task.done():
+            rid = task.rid
+            task.cancel()
+            return rid
+        return None
+
+    def start_response(text, source, target):
+        nonlocal current
+        cancelled = cancel_response()
+        if cancelled:
+            asyncio.create_task(safe('response.cancelled', response_id=cancelled))
+        rid = 'resp_' + uuid4().hex
+        task = asyncio.create_task(respond(send, session, rid,
+                                           text, source, target))
+        task.rid = rid
+
+        def done(finished):
+            nonlocal current
+            if current is finished:
+                current = None
+            if not finished.cancelled():
+                error = finished.exception()
+                if error and not isinstance(error, WebSocketDisconnect):
+                    logging.exception('Realtime inference failed', exc_info=error)
+                    asyncio.create_task(safe('response.error',
+                                             error={'message': 'Inference failed'}))
+        task.add_done_callback(done)
+        current = task
 
     async def commit(uid, audio, lang):
         nonlocal raw, pending
@@ -191,14 +235,17 @@ async def serve(ws: WebSocket, model, lock, parse):
                     events = vad.feed(block)
                     if 'start' in events:
                         await send('input_audio_buffer.speech_started', audio_start_ms=0)
+                        # Barging: new speech cancels the response being voiced.
+                        cancelled = cancel_response()
+                        if cancelled:
+                            await send('response.cancelled', response_id=cancelled)
                     if 'end' in events or (vad.speaking and len(raw) >= LIMIT):
                         uid = 'item_' + uuid4().hex
                         await send('input_audio_buffer.speech_stopped', item_id=uid)
                         await send('input_audio_buffer.committed', item_id=uid)
                         await commit(uid, bytes(raw), session['source_language'])
                         if session['auto_response'] and pending:
-                            async with slots:
-                                await respond(send, session, *pending)
+                            start_response(*pending)
                             pending = None
             elif kind == 'input_audio_buffer.clear':
                 raw.clear()
@@ -230,13 +277,17 @@ async def serve(ws: WebSocket, model, lock, parse):
                     pending = (text, src, dst) if text.strip() else None
                 if not audio or not session['auto_response'] or not pending:
                     continue
+            elif kind == 'response.cancel':
+                cancelled = cancel_response()
+                if cancelled:
+                    await send('response.cancelled', response_id=cancelled)
+                continue
             elif kind != 'response.create':
                 raise ValueError('Unsupported event')
             if kind in ('input_audio_buffer.commit', 'response.create'):
                 if not pending:
                     raise ValueError('No user input')
-                async with slots:
-                    await respond(send, session, *pending)
+                start_response(*pending)
                 pending = None
     except (WebSocketDisconnect, OSError):
         return

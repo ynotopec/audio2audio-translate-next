@@ -37,7 +37,10 @@ from fastapi import (
     WebSocketDisconnect,
 )
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import HTMLResponse, Response
+from pathlib import Path
+import secrets
+from . import realtime
 from fastapi.staticfiles import StaticFiles
 from scipy.signal import resample_poly
 
@@ -169,7 +172,20 @@ def transcribe_nemotron(audio: np.ndarray) -> tuple[str, str | None]:
 # ── Batch API ────────────────────────────────────────
 @app.get("/")
 async def root():
-    return FileResponse("static/index.html")
+    nonce = secrets.token_urlsafe(24)
+    html = Path('static/html/index.html').read_text().replace('{{ g.csp_nonce }}', nonce)
+    return HTMLResponse(html, headers={
+        'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
+        'Permissions-Policy': 'microphone=(self), camera=()',
+        'Content-Security-Policy': f"default-src 'self'; script-src 'self' 'nonce-{nonce}'; "
+            "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; "
+            "img-src 'self' data: https://cdn.jsdelivr.net; media-src 'self' blob:; frame-ancestors 'none'; object-src 'none'",
+    })
+
+
+@app.websocket('/v1/realtime')
+async def realtime_socket(ws: WebSocket):
+    await realtime.serve(ws, nemo_model, ASR_DECODE_LOCK, parse_transcript)
 
 
 @app.get("/health")

@@ -1,0 +1,112 @@
+:root {
+  --paper: var(--background-default-grey, #fff);
+  --ink: var(--text-title-grey, #161616);
+  --blue: var(--text-action-high-blue-france, #000091);
+  --wash: var(--background-alt-blue-france, #f5f5fe);
+  --edge: var(--border-default-grey, #ddd);
+  --muted: var(--text-mention-grey, #666);
+}
+* { box-sizing: border-box }
+body { margin: 0; color: var(--ink); background: var(--paper); font-family: Marianne, Arial, sans-serif }
+[hidden] { display: none !important }
+.skip { position: absolute; top: -10rem }
+.skip:focus { top: 0; background: var(--paper); z-index: 3 }
+main, .brand { width: min(100% - 2rem, 64rem); margin: auto }
+.brand, .toolbar, .pair, .actions, .controls, .meta, .controls label, #error {
+  display: flex; align-items: center; gap: .75rem;
+}
+.brand { min-height: 6rem; gap: 2rem }
+.brand h1, .brand p { margin: 0 }
+.brand h1, h2 { font-size: 1.375rem; line-height: 1.35 }
+.brand span { vertical-align: middle }
+#workspace {
+  display: flex; flex-direction: column; height: calc(100vh - 7rem);
+  height: calc(100dvh - 7rem); min-height: 24rem; background: var(--paper);
+  border: 1px solid var(--edge);
+}
+#workspace:fullscreen, #workspace.expanded { width: 100%; height: 100dvh; min-height: 0 }
+#workspace.expanded { position: fixed; inset: 0; z-index: 100 }
+.toolbar, .dock { padding: .875rem 1rem }
+.toolbar { border-bottom: 1px solid var(--edge); flex-wrap: wrap }
+button, select, input { font: inherit }
+button, #langSelect, #search { background: var(--paper); color: var(--blue); border: 1px solid var(--edge); padding: .5rem .75rem }
+button { min-height: 44px; cursor: pointer; font-weight: 500; line-height: 1.35 }
+button:not(.fr-btn):hover { background-color: var(--wash) }
+button:disabled { opacity: .6; cursor: default }
+:focus-visible { outline: 3px solid #0a76f6; outline-offset: 2px }
+.pair { flex: 1; min-width: 0; gap: 0 }
+.pair button:not(#swap) { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; background: var(--wash); border-color: transparent }
+#swap { font-size: 1.35rem; padding: 0; width: 3rem; border: 0 }
+.stage { flex: 1; min-height: 0; position: relative; background: var(--background-alt-grey, #f6f6f6) }
+#transcriptionResult { height: 100%; overflow-y: auto; overscroll-behavior: contain; padding: 1rem }
+#empty { position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; text-align: center; padding: 1rem; pointer-events: none; overflow: hidden }
+#empty svg { color: var(--blue); margin-bottom: 1rem }
+#empty h2 { margin: 0 0 .5rem }
+#empty p, .notice, .meta, .source { color: var(--muted); margin: 0 }
+#latest { position: absolute; bottom: .75rem; right: 1rem; border-color: var(--blue) }
+.message { background: var(--paper); padding: .5rem 1rem 1rem; border-left: 3px solid var(--blue); max-width: 85%; width: fit-content; min-width: min(100%, 19rem); margin-bottom: 1rem; overflow-wrap: anywhere }
+.outgoing { margin-left: auto; background: var(--wash); border: 0; border-right: 3px solid var(--blue) }
+.face .outgoing { transform: rotate(180deg) }
+.meta { flex-wrap: wrap; font-size: .8125rem; gap: .25rem }
+.meta span { margin-right: auto }
+.meta button { border: none; background: transparent; padding: .25rem .4rem; font-size: .875rem }
+.message .text { font-size: var(--size, 1.25rem); line-height: 1.4; font-weight: 600; margin: 0 }
+.message .source { margin-top: .375rem }
+.hide-original .source { display: none }
+.playing { outline: 2px solid var(--blue) }
+.dock { border-top: 1px solid var(--edge); padding-bottom: max(.75rem, env(safe-area-inset-bottom)) }
+.controls { display: grid; grid-template-columns: 1fr auto 1fr }
+.controls label { justify-self: end; gap: .5rem; cursor: pointer }
+input[type=checkbox] { appearance: auto; width: 1.25rem; height: 1.25rem; margin: 0; accent-color: var(--blue); flex-shrink: 0 }
+#status::before { content: ''; display: inline-block; width: .625rem; height: .625rem; margin-right: .5rem; background: var(--muted); border-radius: 50% }
+#status.live::before { background: #008941 }
+#recordButton { display: flex; align-items: center; justify-content: center; gap: .5rem; min-width: 12rem; min-height: 3.25rem; font-size: 1.125rem; color: white; background: #000091; border: none }
+#recordButton.live { background: #b34000 }
+.notice { font-size: .8125rem; line-height: 1.4; text-align: center; margin: .625rem 0 0 }
+#error { color: var(--text-default-error, #a00); justify-content: space-between; padding-bottom: .5rem }
+dialog { background: var(--paper); color: var(--ink); border: 0; border-top: 4px solid var(--blue); width: min(92vw, 29rem); padding: 1.5rem; max-height: 90dvh; overflow: auto; margin: auto }
+dialog::backdrop { background: #12123b80 }
+dialog label { display: flex; align-items: center; gap: .75rem; margin: 1rem 0 .5rem }
+dialog p { font-size: .875rem; margin: 1rem 0 }
+dialog select, #search { width: 100%; margin-top: .5rem }
+#langSelect { height: auto; appearance: auto; background-image: none; padding: 0 }
+#langSelect option { padding: .5rem }
+.actions { margin-top: 1rem; justify-content: flex-end }
+#clear { color: var(--text-default-error, #a00) }
+main > section:not(#workspace) { margin: 3rem auto }
+@media (max-width: 45rem) {
+  main, .brand { width: 100% }
+  .brand { min-height: 5.5rem; gap: 1rem; padding: .25rem .75rem }
+  .brand h1 { font-size: 1.05rem }
+  #workspace { height: calc(100dvh - 5.5rem) }
+  .toolbar, .dock, #transcriptionResult { padding: .625rem }
+  .toolbar { gap: .375rem }
+  .pair { flex-basis: 100% }
+  .toolbar > button { flex: 1; border: none }
+  button, .controls { font-size: .875rem }
+  .controls { grid-template-columns: 1fr 1fr; gap: .375rem }
+  #status { grid-column: 1/-1; text-align: center }
+  #recordButton { min-width: 0; font-size: 1rem; padding: .5rem }
+  .controls label { justify-self: center }
+  .message { max-width: 98%; padding: .25rem .625rem .75rem }
+  #empty p { font-size: .875rem; line-height: 1.5 }
+  main > section:not(#workspace) { padding: 0 1rem }
+}
+@media (max-height: 620px) {
+  .brand, #empty svg, #empty p { display: none }
+  #workspace { height: 100dvh; min-height: 20rem }
+  .toolbar, .dock { padding: .25rem .5rem }
+
+  .notice { margin: .125rem 0 }
+}
+
+@media (max-height: 440px) and (min-width: 35rem) {
+  .pair { flex-basis: 0 }
+  .toolbar > button { flex: 0 0 auto }
+  .controls { display: flex; justify-content: space-between }
+}
+
+.history-actions { display: grid; gap: .5rem }
+#recordButton.fr-btn { justify-content: center }
+#recordButton.live svg { display: none }
+#recordButton.live::before { content: ""; display: block; width: .875rem; height: .875rem; background: currentColor }

@@ -10,11 +10,11 @@ Le service associe **Nemotron 3.5 ASR**, **MarianMT** et **OmniVoice**, avec une
 | --- | --- |
 | Reconnaissance vocale | `nvidia/nemotron-3.5-asr-streaming-0.6b`, via NeMo |
 | Traduction | Modèles `Helsinki-NLP/opus-mt-*` via MarianMT ; paire directe ou passage par l’anglais |
-| Synthèse vocale | `k2-fsa/OmniVoice`, sortie WAV mono à 24 kHz |
+| Synthèse vocale | `k2-fsa/OmniVoice`, sortie PCM16 mono (WAV en REST) à 24 kHz |
 | Serveur | FastAPI / Uvicorn, port `8741` |
-| Interface | HTML / JavaScript, capture du microphone via AudioWorklet |
+| Interface | HTML / JavaScript, MediaRecorder et Web Audio |
 
-En direct, le serveur conserve le contexte de l’encodeur ASR pendant chaque énoncé et envoie des transcriptions partielles. La traduction et la synthèse sont déclenchées après environ **0,6 seconde de silence**, ou lorsque l’énoncé atteint **10 secondes**. Les réponses finales sont traitées dans l’ordre, avec un cache vocal par langue pour stabiliser la voix entre les phrases.
+Le front [translate-rt](https://github.com/ynotopec/translate-rt/tree/7a03ed1) détecte la parole côté navigateur. Il envoie chaque segment après une pause ou 6,5 s de parole. Le serveur conserve le contexte de l’encodeur ASR sur le segment. Les files du navigateur ordonnent les réponses, regroupent les phrases et évitent de relire un écho.
 
 La latence totale comprend donc la détection de fin de parole, la traduction et la synthèse ; elle ne correspond pas à la seule latence de l’ASR.
 
@@ -93,9 +93,35 @@ Pour choisir un autre port, lancer Uvicorn depuis la racine avec le même enviro
 
 Pour accéder au microphone depuis une autre machine, servir l’interface en **HTTPS** et transmettre les connexions WebSocket via **WSS**. L’accès local via `localhost` peut utiliser HTTP.
 
-La capture demande l’annulation d’écho du navigateur ; la réduction de bruit et le gain automatique sont désactivés. La case **anti-écho**, activée par défaut, écarte en plus les échantillons du microphone pendant la lecture TTS et une courte période après celle-ci. La parole prononcée pendant cette fenêtre peut donc être ignorée ; un casque permet de désactiver cette option plus facilement.
+Cocher **Lecture vocale** pour écouter automatiquement les traductions pendant la capture. L’option de pause du micro réduit les échos. La diarisation n’est pas disponible.
 
-Les langues sont envoyées à l’ouverture de la connexion : arrêter puis relancer le microphone après un changement de sélection.
+## WebSocket `/v1/realtime`
+
+Sous-ensemble du [protocole api-realtime-ai](https://github.com/ynotopec/api-realtime-ai/tree/32afc4c), implémenté dans ce serveur avec les modèles locaux, sans appel au service distant. Pas de VAD serveur, de transcription partielle ni de `response.cancel` sur cette route. Fermer la connexion arrête la réception, pas une inférence déjà lancée.
+
+1. Attendre `session.created`. Envoyer `{"type":"session.update","session":{"source_language":"fr","target_language":"en","turn_detection":{"type":"none"},"modalities":["text","audio"]}}`. Les deux langues et `auto_response` sont des extensions. Attendre `session.updated`.
+2. Envoyer `input_audio_buffer.append` (`audio` = PCM16 little endian mono 24 kHz en base64, 200 ms par message), puis `input_audio_buffer.commit` (100 ms à 16 s). `input_audio_buffer.clear` vide le tampon.
+3. Lire `conversation.item.input_audio_transcription.completed` (`transcript`, `language`). Si la langue détectée diffère de la première, traduire vers la première. Par défaut, le commit lance la réponse ; avec `auto_response: false`, envoyer `response.create` explicitement.
+4. Lire `response.output_text.done` puis `response.audio.delta` (PCM16 base64), `response.audio.done` et `response.done`. Les deltas audio sont émis **après** synthèse. Pour du texte seul, demander `["text"]`.
+5. Le front sépare reconnaissance, traduction et lecture pour recomposer les phrases. Les deux dernières utilisent `conversation.item.create` (message utilisateur `input_text`) puis `response.create`. Pour lire sans traduire, indiquer deux langues identiques.
+
+## Déploiement système + passerelle Kubernetes
+
+Depuis `~/work/audio2audio-translate-next`, préparer le venv et remplir le cache en lançant `./run.sh` une première fois, puis arrêter cette instance. Le service fourni fonctionne sur CPU hors ligne. Définir `BIND_IP` (IP privée accessible aux pods), `HOST` (nom DNS) et `NAMESPACE`. Restreindre le port 8741 au réseau de confiance. La passerelle est publique, sans authentification ; elle expose uniquement le front, `/health` et `/v1/realtime`.
+
+```bash
+mkdir -p ~/.config/systemd/user
+printf 'BIND_IP=%s\nPRELOADED_ONLY=1\n' "$BIND_IP" > ~/.config/audio2audio-translate-next.env
+cp deploy/*.service ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now audio2audio-translate-next
+# Après modification du backend : systemctl --user restart audio2audio-translate-next
+curl --fail "http://$BIND_IP:8741/health"
+BIND_IP="$BIND_IP" HOST="$HOST" NAMESPACE="$NAMESPACE" bash deploy/gateway.sh
+python tests/roundtrip.py "wss://$HOST/v1/realtime" parole.wav --audio
+# Playwright + Chromium, WAV avec parole puis silence :
+python tests/browser.py "https://$HOST" micro.wav
+```
 
 ## API REST : traduire un fichier
 
@@ -167,13 +193,8 @@ TTS_VOICE="male, moderate pitch" TTS_VOICE_SEED=42 MAX_UPLOAD_MB=25 ./run.sh
 
 ## Langues et limites actuelles
 
-- L’interface expose six langues : anglais, français, allemand, espagnol, chinois et japonais, ainsi que la détection automatique en source.
-- Le serveur déclare 33 locales dans [backend/translation.py](backend/translation.py), consultables via `/health`. **Cette liste ne garantit pas une traduction pour toutes les paires.** Il faut une paire MarianMT directe ou les deux modèles nécessaires au passage par l’anglais.
-- Lorsqu’une paire est indisponible, le moteur peut renvoyer le texte source inchangé, puis le transmettre au TTS. Vérifier les journaux et les paires configurées avant de retenir une combinaison.
-- La couverture annoncée des modèles ASR et TTS ne représente pas la couverture de bout en bout de l’application.
-- Le sens de traduction reste celui de la configuration source → cible. La détection automatique ne met pas en place un routage bidirectionnel vers une langue principale.
-- Le sélecteur de latence de l’interface envoie `latency_ms`, mais le serveur ne l’applique pas actuellement.
-- Le sous-titre de l’interface mentionne encore Qwen3-TTS ; le moteur effectivement utilisé est **OmniVoice**.
+- Le front propose français, anglais, allemand et espagnol. Avec `PRELOADED_ONLY=1`, les traductions entre deux langues autres que l’anglais passent par les modèles anglais préchargés. Les autres locales déclarées par `/health` ne garantissent pas la disponibilité des poids hors ligne.
+- `/ws/translate` et les routes REST historiques restent disponibles directement sur le moteur, hors passerelle.
 - Les textes sont tronqués à 512 tokens à l’entrée de chaque modèle MarianMT. Les longs fichiers ne sont pas découpés en énoncés par l’API REST.
 - Le service ne fournit pas d’authentification et autorise toutes les origines CORS. Pour une exposition réseau, placer le service derrière un reverse proxy avec TLS et contrôle d’accès.
 

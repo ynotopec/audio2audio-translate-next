@@ -2,6 +2,7 @@
 Translation engine: text→text using MarianMT with English pivot.
 """
 import logging
+import os
 import torch
 from transformers import MarianMTModel, MarianTokenizer
 from threading import Lock
@@ -84,7 +85,9 @@ def _load_translation_pair(src_lang: str, tgt_lang: str):
     pair_key = (src, tgt)
 
     # Direct pair
-    if pair_key in _DIRECT_PAIRS:
+    if pair_key in _DIRECT_PAIRS and not (
+        os.getenv('PRELOADED_ONLY') and PIVOT not in pair_key
+    ):
         cache_key = f"{src}-{tgt}"
         if cache_key not in _model_cache:
             with _lock:

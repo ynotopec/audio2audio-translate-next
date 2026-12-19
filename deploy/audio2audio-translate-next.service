@@ -1,0 +1,14 @@
+[Unit]
+Description=Realtime audio translator
+After=network-online.target
+[Service]
+WorkingDirectory=%h/work/audio2audio-translate-next
+Environment=HF_HUB_OFFLINE=1 CUDA_VISIBLE_DEVICES=-1 OMP_NUM_THREADS=5 TOKENIZERS_PARALLELISM=false
+UnsetEnvironment=PYTHONPATH
+ExecStart=%h/venv/audio2audio-translate-next-py312/bin/python -m uvicorn backend.main:app --host ${BIND_IP} --port 8741 --ws-max-size 131072 --ws-max-queue 12 --limit-concurrency 32
+EnvironmentFile=%h/.config/audio2audio-translate-next.env
+Restart=on-failure
+RestartSec=15
+NoNewPrivileges=true
+[Install]
+WantedBy=default.target

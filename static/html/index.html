@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="fr" data-fr-scheme="system">
+<head>
+    <link rel="manifest" href="/static/installation/manifest.json">
+    <meta name="theme-color" content="#000091">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Traduction temps réel - République française</title>
+
+    <!-- DSFR CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/@gouvfr/dsfr@1.11.2/dist/dsfr.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="/static/css/conversation.css">
+</head>
+<body>
+<a class="skip" href="#main-content">Aller à la conversation</a>
+<header class="brand">
+  <p class="fr-logo fr-logo--sm">République<br>française</p>
+  <h1>Traduction vocale <span class="fr-badge fr-badge--sm">Bêta</span></h1>
+</header>
+<main id="main-content" tabindex="-1">
+  <section id="workspace" aria-label="Conversation">
+    <div class="toolbar">
+      <div class="pair">
+        <button id="primary" aria-haspopup="dialog">Français</button>
+        <button id="swap" title="Inverser les langues" aria-label="Inverser les langues">⇄</button>
+        <button id="target" aria-haspopup="dialog">Anglais</button>
+      </div>
+      <button id="expand" aria-pressed="false">Plein écran</button>
+      <button id="settings" aria-haspopup="dialog">Options</button>
+    </div>
+    <div class="stage">
+      <div id="transcriptionResult" role="log" tabindex="0" aria-label="Conversation traduite" aria-live="polite"></div>
+      <div id="empty">
+        <svg aria-hidden="true" viewBox="0 0 96 72" width="96" height="72" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round">
+          <path d="M37 33h49v24H75v10L61 57H37z" fill="#ececfe"/>
+          <path d="M8 6h55v32H36L20 50V38H8z" fill="var(--paper)"/>
+          <path d="M19 22h3m5-6v12m8-18v24m8-18v12m5-6h5M53 47h22" />
+        </svg>
+        <h2>Prêts à discuter ?</h2>
+        <p>Choisissez vos langues puis démarrez le micro.<br>Parlez à tour de rôle, la traduction fonctionne dans les deux sens.</p>
+      </div>
+      <button id="latest" hidden>Dernier message ↓</button>
+    </div>
+    <div class="dock">
+      <div id="error" role="alert" hidden><span></span> <button id="dismiss" aria-label="Fermer le message">×</button></div>
+      <div class="controls">
+        <span id="status" role="status">Micro arrêté</span>
+        <button id="recordButton" class="fr-btn">
+          <svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5M8 22h8"/>
+          </svg>
+          <span>Démarrer</span>
+        </button>
+        <label><input id="toggleTTS" type="checkbox"> Lecture vocale</label>
+      </div>
+      <p class="notice">Votre voix est envoyée pour traitement. <a href="#privacy-info">Données personnelles</a></p>
+    </div>
+    <dialog id="languages" aria-labelledby="languageTitle">
+      <form method="dialog">
+        <h2 id="languageTitle">Choisir une langue</h2>
+        <label for="search">Rechercher une langue</label>
+        <input type="search" id="search" autofocus autocomplete="off" class="fr-input">
+        <select id="langSelect" size="7" aria-label="Langues disponibles" required>
+          <option value="de">🇩🇪 Allemand</option>
+          <option value="en" selected>🇺🇸 Anglais (États-Unis)</option>
+          <option value="es">🇪🇸 Espagnol</option>
+          <option value="fr">🇫🇷 Français</option>
+        </select>
+        <p id="noMatch" role="status" hidden>Aucune langue trouvée.</p>
+        <div class="actions">
+          <button type="button" class="close">Annuler</button>
+          <button id="apply" class="fr-btn">Choisir</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="preferences" aria-labelledby="optionsTitle">
+      <h2 id="optionsTitle">Options</h2>
+      <label><input id="original" type="checkbox" checked> Afficher le texte original</label>
+      <label><input id="face" type="checkbox"> Face à face (retourner les traductions vers la seconde langue)</label>
+      <input id="diarize" type="checkbox" hidden>
+      <label><input id="pauseDuringSpeech" type="checkbox"> Mettre le micro en pause pendant la lecture vocale (si vous entendez un écho)</label>
+      <label for="size">Taille des traductions</label>
+      <select class="fr-select" id="size">
+        <option value="1.25">Standard</option><option value="1.625">Grande</option><option value="2">Très grande</option>
+      </select>
+      <p>Les autres langues sont traduites vers la première langue. Seuls les 300 derniers messages sont affichés. L’export conserve les 5 000 derniers.</p>
+      <div class="history-actions">
+        <button id="saveLogButton">Exporter en JSON</button>
+        <button id="clear">Effacer la conversation</button>
+      </div>
+      <div class="actions"><button class="fr-btn close">Fermer</button></div>
+    </dialog>
+  </section>
+  <noscript>Activez JavaScript pour utiliser le microphone et la traduction.</noscript>
+        <section id="privacy-info" class="fr-mt-4w" aria-labelledby="privacy-title">
+            <h2 id="privacy-title">Données personnelles</h2>
+            <p>En démarrant l’enregistrement, vous transmettez votre voix au service de transcription. Le texte est envoyé pour traduction et, à votre demande, pour lecture vocale.
+            Évitez les informations sensibles. Le serveur applicatif ne conserve pas les traductions en cache
+            et ne journalise pas les contenus envoyés. Les résultats restent dans cette page jusqu’à sa fermeture ;
+            un export téléchargé reste sous votre responsabilité.</p>
+            <p>L’exploitant doit préciser les fournisseurs, leur conservation, la base légale et le contact
+            d’exercice des droits avant une ouverture au public. L’autorisation du microphone ne remplace pas cette information.</p>
+        </section>
+        <section id="legal-info" class="fr-mt-4w" aria-labelledby="legal-title">
+            <h2 id="legal-title">Mentions légales</h2>
+            <p>Prototype : identité de l’éditeur, responsable de publication, hébergeur et contact
+            à compléter par l’exploitant avant une ouverture au public.</p>
+        </section>
+        <section id="accessibility-info" class="fr-mt-4w" aria-labelledby="accessibility-title">
+            <h2 id="accessibility-title">Accessibilité</h2>
+            <p>Service non audité : conformité RGAA non établie. L’exploitant doit publier sa déclaration
+            et un contact de signalement après audit.</p>
+        </section>
+    </main>
+
+    <!-- Pied de page -->
+    <footer class="fr-footer" role="contentinfo" id="footer">
+        <div class="fr-container">
+            <div class="fr-footer__body">
+                <div class="fr-footer__brand fr-enlarge-link">
+                    <p class="fr-logo fr-logo--sm">
+                        République
+                        <br>française
+                    </p>
+                </div>
+                <div class="fr-footer__content">
+                    <p class="fr-footer__content-desc">
+                        Service numérique développé dans le cadre de la transformation digitale de l'État français.
+                    </p>
+                    <ul class="fr-footer__content-list">
+                        <li>
+                            <a class="fr-footer__content-link" href="#accessibility-info">
+                                Accessibilité : non conforme
+                            </a>
+                        </li>
+                        <li>
+                            <a class="fr-footer__content-link" href="#legal-info">
+                                Mentions légales
+                            </a>
+                        </li>
+                        <li>
+                            <a class="fr-footer__content-link" href="#privacy-info">
+                                Données personnelles
+                            </a>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+            <div class="fr-footer__bottom">
+                <ul class="fr-footer__bottom-list">
+                    <li class="fr-footer__bottom-item">
+                        <span class="fr-footer__bottom-link">© République française 2025</span>
+
+
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </footer>
+
+<script defer src="/static/js/code.js"></script>
+<script nonce="{{ g.csp_nonce }}">
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/static/installation/service-worker.js')
+      .then(reg => console.log('✅ Service worker enregistré', reg))
+      .catch(err => console.error('❌ Échec d’enregistrement du SW', err));
+  });
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,26 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: audio2audio-translate-next-gpu}
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests: {storage: 24Gi}
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: audio2audio-translate-next-gpu-seed}
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  activeDeadlineSeconds: 3600
+  containers:
+  - name: seed
+    image: ubuntu@sha256:90aa95dc2dc1c90f4757324b71c82f19bcafc69e46b22ac44fa3aeef7541a563
+    command: [sleep, '3600']
+    resources:
+      limits: {nvidia.com/gpu: 1}
+    volumeMounts:
+    - {name: bundle, mountPath: /bundle}
+  volumes:
+  - name: bundle
+    persistentVolumeClaim: {claimName: audio2audio-translate-next-gpu}

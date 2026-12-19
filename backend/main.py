@@ -475,3 +475,14 @@ async def _startup():
     init_translation()
     logger.info(f"TTS backend: {_TTS_BACKEND}")
     await _tts_engine.load_model()
+    if os.getenv("REQUIRE_CUDA") == "1":
+        from .translation import _model_cache
+        models = {"ASR": nemo_model, "TTS": _tts_engine.model,
+                  **{pair: m for pair, (_, m) in _model_cache.items()}}
+        for name, model in models.items():
+            if model is None:
+                raise RuntimeError(f"{name} missing")
+            devices = {p.device.type for p in model.parameters()}
+            if devices != {"cuda"}:
+                raise RuntimeError(f"{name} expected on CUDA, got {devices}")
+        logger.info("Verified CUDA models: %s", sorted(models))

@@ -105,7 +105,23 @@ Sous-ensemble du [protocole api-realtime-ai](https://github.com/ynotopec/api-rea
 4. Lire `response.output_text.done` puis `response.audio.delta` (PCM16 base64), `response.audio.done` et `response.done`. Les deltas audio sont émis **après** synthèse. Pour du texte seul, demander `["text"]`.
 5. Le front sépare reconnaissance, traduction et lecture pour recomposer les phrases. Les deux dernières utilisent `conversation.item.create` (message utilisateur `input_text`) puis `response.create`. Pour lire sans traduire, indiquer deux langues identiques.
 
-## Déploiement système + passerelle Kubernetes
+## Déploiement Kubernetes GPU (ARM64)
+
+Le moteur et le front tournent ensemble derrière la passerelle. Prérequis : un GPU NVIDIA disponible, une classe de stockage par défaut, le venv Python autonome 3.12 ARM64 décrit ci-dessus et les poids en cache (Nemotron, OmniVoice et six directions MarianMT depuis/vers l’anglais). Définir `NAMESPACE` et `HOST` dans l’environnement. Utiliser uniquement des dépendances de confiance : `seed.sh` transfère le runtime, les bibliothèques et les snapshots sélectionnés dans un PVC de 24 Gio, pas les identifiants Hugging Face. Le pod de préparation réserve temporairement le GPU ; ne pas relancer cette étape sur un moteur actif.
+
+```bash
+bash deploy/seed.sh  # première installation uniquement
+bash deploy/gpu.sh   # également pour mettre à jour le code suivi par Git
+kubectl -n "$NAMESPACE" logs deploy/audio2audio-translate-next-gpu | grep 'Verified CUDA models'
+unset BIND_IP
+bash deploy/gateway.sh
+curl -fsS "https://$HOST/health"
+python tests/roundtrip.py "wss://$HOST/v1/realtime" parole.wav --audio
+```
+
+Le moteur monte le PVC en lecture seule. La stratégie Recreate interrompt les sessions lors des mises à jour du moteur. Pour revenir au CPU, réactiver le service ci-dessous et réappliquer la passerelle avec son `BIND_IP`. La passerelle publique ne requiert pas d’authentification.
+
+## Alternative CPU : service système + passerelle Kubernetes
 
 Depuis `~/work/audio2audio-translate-next`, préparer le venv et remplir le cache en lançant `./run.sh` une première fois, puis arrêter cette instance. Le service fourni fonctionne sur CPU hors ligne. Définir `BIND_IP` (IP privée accessible aux pods), `HOST` (nom DNS) et `NAMESPACE`. Restreindre le port 8741 au réseau de confiance. La passerelle est publique, sans authentification ; elle expose uniquement le front, `/health` et `/v1/realtime`.
 
